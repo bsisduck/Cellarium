@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1280" height="264" viewBox="0 0 1280 264" role="img" aria-labelledby="title description">
+  <title id="title">Cellarium</title>
+  <desc id="description">CellGemma for Apple silicon. An illustrated field of teal cells extends from the Cellarium mark.</desc>
+  <defs>
+    <linearGradient id="field" x2="1" y2=".2">
+      <stop stop-color="#0c2537"/>
+      <stop offset="1" stop-color="#073c49"/>
+    </linearGradient>
+    <radialGradient id="membrane" cx=".4" cy=".45" r=".6">
+      <stop stop-color="#0f6876" stop-opacity=".25"/>
+      <stop offset=".78" stop-color="#0ca6a4" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#65f5d6" stop-opacity=".85"/>
+    </radialGradient>
+    <radialGradient id="nucleus" cx=".65" cy=".3" r=".75">
+      <stop stop-color="#cbffeb"/>
+      <stop offset="1" stop-color="#4dcabc"/>
+    </radialGradient>
+    <pattern id="grain" width="31" height="23" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1.1" fill="#bffbed"/>
+      <circle cx="13" cy="17" r=".9" fill="#bffbed"/>
+      <circle cx="19" cy="8" r="1.8" fill="#1e8592"/>
+      <circle cx="27" cy="20" r="1.2" fill="#52b7b3"/>
+      <circle cx="7" cy="11" r=".6" fill="#c6ffeb"/>
+    </pattern>
+    <path id="outline" d="M-104-5C-109-38-85-67-58-78S-2-109 31-97C64-85 72-69 83-44S115-1 104 33C96 58 65 67 33 85S-31 99-60 73C-86 50-100 29-104-5Z"/>
+    <path id="core" d="M-37-4C-36-26-17-40 1-37S36-26 39-2C42 23 25 39-3 36S-39 18-37-4Z"/>
+    <g id="cell">
+      <use xlink:href="#outline" fill="url(#membrane)" stroke="#97f9e1" stroke-width="2.4"/>
+      <use xlink:href="#outline" fill="url(#grain)" opacity=".8"/>
+      <use xlink:href="#outline" transform="scale(.95)" fill="none" stroke="#90eed1" stroke-width="1.4"/>
+      <use xlink:href="#outline" transform="scale(.89)" fill="none" stroke="#69e1c4" stroke-width="2" stroke-dasharray="1 6" stroke-linecap="round"/>
+      <g transform="translate(15 -12) rotate(-17)">
+        <use xlink:href="#core" transform="scale(1.13)" fill="none" stroke="#82f7dd" stroke-width="1.2"/>
+        <use xlink:href="#core" fill="url(#nucleus)" stroke="#d6ffef" stroke-width="2"/>
+        <use xlink:href="#core" fill="url(#grain)" opacity=".85"/>
+        <circle cx="-11" cy="9" r="9" fill="#16878b"/>
+        <circle cx="12" cy="-13" r="5" fill="#35aba7"/>
+        <circle cx="8" cy="16" r="3" fill="#35aba7"/>
+      </g>
+      <g fill="none" stroke="#94f0d7" stroke-width="1.8">
+        <path d="M-48-41C-79-20-62 17-44 27S4 58 29 44"/>
+        <path d="M-43-36C-65-19-58 11-40 21S0 49 22 40"/>
+        <path d="M-32-66Q5-91 45-65M-26-61Q2-82 32-66M65-24Q81 6 57 29"/>
+        <ellipse cx="-29" cy="53" rx="13" ry="10"/>
+        <circle cx="-65" cy="15" r="6"/>
+        <circle cx="71" cy="21" r="5"/>
+      </g>
+      <g fill="#ffc093">
+        <circle cx="-42" cy="-12" r="5"/><circle cx="-33" cy="-22" r="2.3"/>
+        <circle cx="33" cy="55" r="4"/><circle cx="42" cy="48" r="2.7"/>
+        <circle cx="-62" cy="-46" r="3.3"/>
+      </g>
+    </g>
+  </defs>
+
+  <rect width="1280" height="264" fill="url(#field)"/>
+  <g opacity=".44">
+    <use xlink:href="#cell" transform="translate(677 -8) rotate(151) scale(.51 .57)"/>
+    <use xlink:href="#cell" transform="translate(812 300) rotate(86) scale(.87 .74)"/>
+    <use xlink:href="#cell" transform="translate(1190 6) rotate(-11) scale(.92 .76)"/>
+  </g>
+  <use xlink:href="#cell" transform="translate(732 138) rotate(38) scale(.66 .79)" opacity=".83"/>
+  <use xlink:href="#cell" transform="translate(833 22) rotate(-38) scale(.44 .5)" opacity=".72"/>
+  <use xlink:href="#cell" transform="translate(971 129) rotate(-21) scale(1.28 1.16)"/>
+  <use xlink:href="#cell" transform="translate(1214 240) rotate(103) scale(1.16 1.02)" opacity=".86"/>
+  <use xlink:href="#cell" transform="translate(663 267) rotate(-54) scale(.29)"/>
+  <g fill="#79d8ce">
+    <circle cx="811" cy="89" r="4"/><circle cx="822" cy="99" r="1.8"/>
+    <circle cx="638" cy="227" r="1.7"/><circle cx="1134" cy="100" r="4.3"/>
+    <circle cx="1114" cy="111" r="2.3"/><circle cx="1075" cy="235" r="3.7"/>
+    <circle cx="1067" cy="244" r="2.1"/><circle cx="1270" cy="102" r="1.6"/>
+  </g>
+
+  <!-- Same four structures as the app icon. -->
+  <g transform="translate(59 61) scale(2)" fill="none" stroke="#77e6ce" stroke-width="1.8">
+    <circle cx="24" cy="24" r="21"/>
+    <circle cx="29" cy="17" r="6"/>
+    <circle cx="16" cy="30" r="4"/>
+    <g fill="#77e6ce" stroke="none">
+      <circle cx="17" cy="16" r="2"/>
+      <circle cx="29" cy="32" r="2.5"/>
+    </g>
+  </g>
+  <g font-family="'Avenir Next','Helvetica Neue',Arial,sans-serif">
+    <text x="177" y="139" fill="white" font-size="90" font-weight="700" letter-spacing="-4">Cellarium</text>
+    <text x="182" y="195" fill="#bce9e7" font-size="30" font-weight="500">CellGemma for Apple silicon</text>
+  </g>
+</svg>
