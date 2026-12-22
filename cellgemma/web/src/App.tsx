@@ -1,0 +1,12 @@
+import { ArrowUpRight } from 'lucide-react';
+import { Workspace } from './components/Workspace';
+import { ConsentPanel } from './components/ConsentPanel';
+import { ArticlePage, FieldNotes, HowItWorks, Privacy } from './components/Pages';
+import { articles } from './lib/articles';
+import { Download } from './components/Download';
+export function Logo() { return <svg viewBox="0 0 48 48" width="40" height="40" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="currentColor" strokeWidth="1.7"/><circle cx="29" cy="17" r="6" stroke="currentColor" strokeWidth="1.7"/><circle cx="16" cy="30" r="4" stroke="currentColor" strokeWidth="1.7"/><circle cx="17" cy="16" r="2" fill="currentColor"/><circle cx="29" cy="32" r="2.5" fill="currentColor"/></svg>; }
+export default function App({ path = '/' }: { path?: string }) {
+  const article = articles.find(a => path === `/field-notes/${a.slug}/`);
+  const page = path === '/' ? <Workspace/> : path === '/download/' ? <Download/> : path === '/field-notes/' ? <FieldNotes/> : article ? <ArticlePage article={article}/> : path === '/how-it-works/' ? <HowItWorks/> : path === '/privacy/' ? <Privacy/> : <section className="editorial"><h1>This page wandered off.</h1><p>Return to the <a href="/">workspace</a> or explore the <a href="/field-notes/">field notes</a>.</p></section>;
+  return <><a href="#main" className="skip-link">Skip to content</a><header className="site-header"><a className="brand" href="/" aria-label="Cellarium home"><Logo/><span>Cellarium</span></a><nav aria-label="Main navigation">{[['/', 'Workspace'], ['/field-notes/', 'Field notes'], ['/how-it-works/', 'How it works'], ['/download/', 'Get the Mac app']].map(([href, label]) => <a key={href} href={href} aria-current={(href === '/' ? path === '/' : path.startsWith(href)) ? 'page' : undefined}>{label}</a>)}</nav><a className="header-source" href="https://huggingface.co/bsisduck/cellgemma-e4b-mlx-4bit" target="_blank" rel="noreferrer">MLX model <ArrowUpRight size={16}/></a></header><main id="main">{page}</main><footer className="site-footer"><div><Logo/><span>Cellarium <small>An independent CellGemma workspace.</small></span></div><div className="footer-links"><a href="/privacy/">Privacy</a><ConsentPanel/><a href="https://huggingface.co/google/cellgemma-e4b" target="_blank" rel="noreferrer">Model by Google DeepMind <ArrowUpRight size={14}/></a></div></footer></>;
+}

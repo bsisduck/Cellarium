@@ -1,0 +1,14 @@
+Cellarium
+Copyright (c) 2026 Cellarium contributors
+
+Original application code is distributed under the MIT License (LICENSE).
+
+The following adaptations of Google CellGemma E4B are distributed under
+the Apache License, Version 2.0 (LICENSE-APACHE).
+  cellgemma/engine/biology.py — adapted prompt and reconstruction logic
+  cellgemma/engine/decoder.py — ExpressionDecoder ported to MLX
+Upstream source and model card
+https://huggingface.co/google/cellgemma-e4b/tree/6212145e0131d3744171739ea5232afc6aaa7c76
+
+Model weights and datasets are downloaded separately and are outside the
+MIT grant. Dependencies remain under their respective licenses.
