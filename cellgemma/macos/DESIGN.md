@@ -1,27 +1,45 @@
 # Native research workspace
 
-Keep the Run action visible while researchers inspect results and change settings on an Apple Silicon Mac.
+Cellarium is a local research preview for students and researchers. Its fictional examples and software checks do not establish biological accuracy or clinical readiness.
 
-The interface uses Rune's system sans, 12/13/15/20-point text, normal and semibold weights. The palette is white (#ffffff), sidebar gray (#f4f5f7), graphite (#202630), secondary gray (#606875), action blue (#315cc9), and structural gray (#dce0e6). Positive changes use blue; negative changes use rust (#b65e44), always accompanied by signed numbers and a zero axis. Color communicates selection, action and data direction.
+## Layout and controls
 
+The Mac app follows the system appearance on launch. Use the sun or moon at the right of the toolbar for a session override. Light and dark themes share one palette for background, text, focus, selection, warnings, inputs and plot colors. Blue and rust denote direction. Numbers always carry the sign. Keyboard focus has an outline, and signed values remain available in the table and exports.
+
+Workspace has a 304-point experiment sidebar, independently scrolling settings and results, a fixed primary action and a global progress row. Run and Cancel remain reachable at 980 × 680. Use ⌘1 through ⌘4 to switch between Workspace, Projects, Models and Guide. Use ⌘F to find a gene and ⌘S to save a project.
+
+Selecting a different experiment clears imported controls and resets the control index. Drug response sends only Tahoe treatment text. Gene knockdown sends only a K562 gene symbol. A model result keeps its original metadata when the form or selected model changes. Opening a result is for review. It does not repopulate the form or start prediction.
+
+## Reading expression
+
+The starting control is the reference before treatment. The mean baseline adds the decoder’s average shift with a floor at zero. Reconstructed expression is the prediction. Residual subtracts the mean baseline from predicted expression. Total change subtracts the starting control. A generated rank describes token order within a direction, independently of these arithmetic differences. Imports check signed values with a rounding tolerance, then recompute both differences from the original expression and reference values at 64-bit precision for display and export.
+
+Chart orders matches by the absolute value of the selected metric on a symmetric axis. Search preserves the scale of the whole result. Select a row to inspect the two references and both changes, then use the plus button to copy that observation into project notes. All genes includes generated rank where available. Workflow is an optional diagram and a worked calculation for the selected gene.
+
+Compare aligns complete v2 runs by symbol. Their mode, kind, dataset, units, control ID, gene set, control and baseline must match. Predictions can fall outside the input range and are displayed with a warning. The heatmap uses one diverging scale for both runs and their signed gap. The gap subtracts the other run from the current run, or observed values from predicted values. Search filters the table. The scatter plot retains every pair, with coincident points combined at display resolution.
+
+Observed CSVs use the same normalized log1p input rules as control CSVs. A complete model run and exactly matching symbols are required. The user must confirm the same assay, treatment, control and normalization. Only then can Compare display a descriptive Pearson correlation over the full gene set. It suppresses the statistic for fewer than ten pairs and for constant or near-constant series. For either vector, the centered L2 norm must exceed 10⁻¹² times the larger of 1 and its raw L2 norm. Shared references can influence correlation. No p-values or claims about scientific validity are inferred from this view.
+
+## Local data and models
+
+Opening the app and changing model variants check the cache without loading weights. Download and Load model are explicit actions. Pause retains completed files. Release memory keeps model files on disk. Show files opens the app’s Hugging Face cache in Finder. A complete pinned snapshot can be loaded offline.
+
+Projects store a title, plain-text notes and up to eight full model results. Files are unencrypted and saved only on request. On macOS, exports and projects use owner-only permissions and are written through a same-directory temporary file. Source file paths and observed CSVs stay outside the project. Imported files retain only recognized project, result and gene fields. Original control values, treatment descriptions and raw model output remain in saved results. Keep sensitive and patient data out of this preview.
+
+Study opens a bundled local HTML notebook in the default browser. The native app passes no project, prompts, patient data or credentials. Transfer a project or v2 result intentionally through export and import.
+
+## Offline verification
+
+Run the software tests from this directory. The explicit test filter excludes real inference.
+
+```sh
+CELLARIUM_ENGINE=/nonexistent cargo test --locked --release -- --skip native_buttons_complete_a_real_prediction
 ```
-compact toolbar                         local model status
-experiment sidebar | result title, provenance, export
-workflow selector  | chart / table, gene search
-control + treatment| signed gene response visualization
-advanced disclosure| independently scrolling result content
-                   |
-Run prediction     | research status
+
+Named scenes disable engine startup, including through scripted actions. Inspect demo, table, compare, workflow, project, models, first-run, download and error at default and minimum sizes. For example, after a release build, run the following command.
+
+```sh
+CELLARIUM_ENGINE=/nonexistent target/release/cellarium --scene compare --snap /tmp/cellarium-compare.png --size 1220x820 --scale 1 --theme dark --settle
 ```
 
-The sidebar is 304 points wide. The Run action stays in its own bottom region, while long settings and results scroll independently. Controls have 40-point targets, clear keyboard focus and restrained press/hover feedback. No entrance animation. Dense information uses fixed columns; supporting explanations sit beside the decision they explain.
-
-First launch checks the cache without a network request. A complete pinned snapshot loads automatically. The first download requires one explicit action, states its 4.49 GB size, reports actual completed bytes and retains cached files on interruption. Explicit memory release or pause must not trigger an automatic reload in the same session. A synthetic preview is available without a download and always says it is fictional.
-
-Review against the brief: familiar Mac workspace structure is intentional for repeated research tasks. Brand expression is limited to careful typography and chart treatment. The experiment, local model state and synthetic/model provenance must never be conflated. Verify default and minimum window sizes, first-run, progress, failure, keyboard focus, cache startup and a real prediction before packaging.
-
-## Models and session review
-
-Use the main work area for the two model rows. Keep download size, selection, progress and pause visible together. The status bar shows the active engine. Result metadata belongs to the individual run and must survive later model changes. Keep the plot centered on zero with signed numeric labels. Use system type with tabular figures for comparisons.
-
-Session holds up to eight real results in memory. Show dataset, model, seed, token count and partial status before opening a run. Reopening a result is a review action. It does not rerun inference or import the original CSV.
+Retain fictional labels and units in any public images. Check VoiceOver, native save and open dialogs, first download and recovery, and real model behavior separately on a supported test machine with appropriate approval.

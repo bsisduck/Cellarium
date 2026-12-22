@@ -3,6 +3,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import shutil
 import threading
 import time
 import uuid
@@ -11,6 +12,7 @@ import numpy as np
 from .biology import build_prompt, mean_baseline, reconstruct, ranked_genes, validate_expression
 from .decoder import ExpressionDecoder
 from .model_files import MODEL_FILES, BF16_FILES, DOWNLOAD_BYTES
+from .results import SCHEMA_VERSION, UNITS, control_fingerprint, summarize_rows
 
 MODEL_REPO = "bsisduck/cellgemma-e4b-mlx-4bit"
 MODEL_REVISION = "41e0f131d83b6341b7911ffd1d5e9cb12960d66b"
@@ -34,25 +36,51 @@ class Runtime:
         self.cancel_event = threading.Event()
         self.job = None
         self.model_status = "not_loaded"
-        self.cached = None
+        self.cached = self.cached_bytes = self.free_bytes = None
         self.previous_wired_limit = None
 
     def state(self):
         with self.lock:
-            return {"model": self.model_status, "model_repo": self.repo,
+            return {"version": SCHEMA_VERSION, "model": self.model_status, "model_repo": self.repo,
+                    "cached_bytes": self.cached_bytes, "free_bytes": self.free_bytes,
                     "cached": self.cached, "download_bytes": self.total, "job": self.job}
 
-    def cached_snapshot(self):
-        """Never contact the Hub at startup; a snapshot folder alone is not proof of completion."""
+    def _snapshot_path(self):
         if self.model_path:
-            path = Path(self.model_path)
-            return path if (path / "config.json").is_file() else None
+            return Path(self.model_path)
         from huggingface_hub.constants import HF_HUB_CACHE
-        path = Path(HF_HUB_CACHE) / ("models--" + self.repo.replace("/", "--")) / "snapshots" / self.revision
+        return Path(HF_HUB_CACHE) / ("models--" + self.repo.replace("/", "--")) / "snapshots" / self.revision
+
+    def cached_snapshot(self):
+        """Check storage locally. A snapshot folder alone does not imply a complete cache."""
+        path = self._snapshot_path()
         try:
-            return path if all((path / name).stat().st_size == size for name, size in self.files.items()) else None
-        except OSError:
-            return None
+            volume = next(p for p in (path, *path.parents) if p.is_dir())
+            self.free_bytes = shutil.disk_usage(volume).free
+        except (OSError, StopIteration):
+            self.free_bytes = None
+        if self.model_path:
+            # A user-managed conversion can have different shards. Never
+            # download into it or assume it matches the pinned download size.
+            return path if (path / "config.json").is_file() else None
+        completed = []
+        for name, size in self.files.items():
+            try:
+                file = path / name
+                if file.is_file() and file.stat().st_size == size:
+                    completed.append(size)
+            except OSError:
+                continue
+        self.cached_bytes = sum(completed)
+        return path if len(completed) == len(self.files) else None
+
+    def _refresh_after_failure(self):
+        # A detached drive or unreadable cache must not leave the original
+        # operation stuck in 'running' while trying to report a failure.
+        try:
+            self.cached = self.cached_snapshot() is not None
+        except Exception:
+            self.cached = self.cached_bytes = self.free_bytes = None
 
     def update(self, **fields):
         with self.lock:
@@ -75,7 +103,7 @@ class Runtime:
             self.update(status="running")
             if action in ("load", "prepare"):
                 self.cached = self.cached_snapshot() is not None
-                if action == "load" or self.cached:
+                if action == "load":
                     self._load()
                 result = None
             elif action == "unload":
@@ -93,11 +121,19 @@ class Runtime:
             if self.cancel_event.is_set():
                 self.update(status="cancelled", message="Operation cancelled. No prediction was saved.", result=None)
             else:
-                message = ("Ready on this Mac" if self.model_status == "ready" else "Download the model once to get started") if action in ("load", "prepare") else "Complete"
+                message = "Complete"
+                if action in ("load", "prepare"):
+                    if self.model_status == "ready":
+                        message = "Ready on this Mac"
+                    elif self.cached:
+                        message = "Stored on this Mac. Select Load to use the model."
+                    else:
+                        message = "Explore the example or choose a model to download."
                 self.update(status="done", message=message, result=result)
         except InterruptedError:
             if action in ("load", "prepare"):
                 self.model_status = "not_loaded"
+                self._refresh_after_failure()
             self.update(status="cancelled", message="Operation cancelled. No prediction was saved.", result=None)
         except Exception as exc:
             gpu_failure = "[METAL]" in str(exc) or isinstance(exc, MemoryError)
@@ -105,7 +141,15 @@ class Runtime:
                 self.model = self.tokenizer = None
                 self.decoders = {}
                 self.model_status = "error"
-            message = str(exc)[:700]
+                self._refresh_after_failure()
+            # File and network exceptions can carry absolute paths, credentials
+            # or signed URLs. The UI only needs recovery guidance.
+            if isinstance(exc, OSError):
+                message = "Could not access the model files. Check the folder, free space and connection, then retry."
+            elif any(s in str(exc) for s in (str(Path.home()) + "/", "/Users/", "://", "hf_", "Bearer ")):
+                message = "Model operation failed. Check the selected files, connection and available memory."
+            else:
+                message = str(exc)[:700]
             if gpu_failure:
                 message = "The GPU could not finish this operation. Close other memory-heavy apps, then resume the model to restart its engine. " + message
             self.update(status="error", message=message, result=None)
@@ -116,16 +160,19 @@ class Runtime:
         self.model_status = "loading"
         if self.model_path:
             path = Path(self.model_path)
+            if not self.cached:
+                raise ValueError("The configured model folder is missing config.json. Check the local model path.")
         else:
-            path = self.cached_snapshot()
-            if path is None:
+            path = self._snapshot_path()
+            if not self.cached:
+                completed_bytes = self.cached_bytes or 0
+                missing = self.total - completed_bytes
+                if self.free_bytes is not None and self.free_bytes < missing:
+                    raise ValueError(f"Not enough disk space. The remaining files require at least {missing / 1e9:.2f} GB. "
+                                     f"Only {self.free_bytes / 1e9:.2f} GB is available. Free space and retry.")
                 from huggingface_hub import snapshot_download
                 from tqdm.auto import tqdm
-                from huggingface_hub.constants import HF_HUB_CACHE
                 runtime = self
-                snapshot = Path(HF_HUB_CACHE) / ("models--" + self.repo.replace("/", "--")) / "snapshots" / self.revision
-                completed_bytes = sum(size for name, size in self.files.items()
-                                      if (snapshot / name).is_file() and (snapshot / name).stat().st_size == size)
 
                 class DownloadProgress(tqdm):
                     # The pinned Hub version aggregates reconstructed bytes across its workers.
@@ -158,7 +205,7 @@ class Runtime:
             return
         self.update(message="Preparing CellGemma from your Mac…", phase="load")
         import mlx.core as mx
-        # A preloaded model must remain resident between setup and the first run.
+        # A loaded model must remain resident between setup and the first run.
         # Bound idle cache and residency rather than leaving several GB compressible
         # while other desktop applications compete for unified memory.
         mx.set_cache_limit(256 * 1024**2)
@@ -193,7 +240,7 @@ class Runtime:
             provenance = f"Google sample {dataset}, cell {cell['cell_id']}"
         baseline = mean_baseline(genes, control, decoder.means)
         perturbation = payload["perturbation"]
-        if payload.get("knockdown_gene"):
+        if payload["kind"] == "knockdown":
             symbol = payload["knockdown_gene"].upper()
             knowledge = json.loads((self.assets / "kg_sentences.json").read_text())
             if symbol not in knowledge:
@@ -223,18 +270,15 @@ class Runtime:
         up, down = ranked_genes(text, genes)
         if not up and not down:
             raise ValueError("The model returned no recognized signed genes. Try a longer generation or check the input format.")
-        predicted, delta = reconstruct(text, genes, control, baseline, decoder)
-        signed = {gene: {"residual_direction": direction, "residual_rank": rank + 1}
-                  for direction, group in (("up", up), ("down", down)) for rank, gene in enumerate(group)}
-        rows = [{"gene": g, "control": float(control[i]), "baseline": float(baseline[i]),
-                 "expression": float(predicted[i]), "change": float(delta[i]), **signed.get(g, {})}
-                for i, g in enumerate(genes)]
-        rows.sort(key=lambda r: abs(r["change"]), reverse=True)
-        return {"mode": "model", "dataset": dataset, "provenance": provenance, "perturbation": perturbation,
+        predicted, _ = reconstruct(text, genes, control, baseline, decoder)
+        rows = summarize_rows(genes, control, baseline, predicted, up, down)
+        return {"schema_version": SCHEMA_VERSION, "kind": payload["kind"],
+                "control_fingerprint": control_fingerprint(genes, control),
+                "mode": "model", "dataset": dataset, "provenance": provenance, "perturbation": perturbation,
                 "model_repo": "local" if self.model_path else self.repo,
                 "model_revision": None if self.model_path else self.revision, "seed": payload["seed"], "temperature": payload["temperature"],
                 "max_tokens": payload["max_tokens"], "tokens": last.generation_tokens if last else 0,
                 "truncated": last.finish_reason == "length" if last else True,
                 "seconds": round(time.monotonic() - started, 2), "raw": text, "rows": rows,
-                "units": "difference in normalized log1p expression (prediction − control)",
+                "units": UNITS,
                 "notice": "Research prediction, not experimentally validated. Quantization quality is not benchmarked."}

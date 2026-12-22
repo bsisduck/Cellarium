@@ -1,38 +1,167 @@
-import { useState } from 'react';
-import { Play, Upload, FlaskConical } from 'lucide-react';
-import { drugExample, parseExpressionCSV } from '../lib/demo';
-import type { Prediction } from '../lib/types';
-export function Experiment({ busy, ready, runDemo, run, connect }: { busy: boolean; ready: boolean; runDemo: (kind: string) => void; run: (payload: Prediction) => Promise<void>; connect: () => void }) {
-  const [tab, setTab] = useState('Example data'); const [sample, setSample] = useState('synthetic');
-  const [kind, setKind] = useState('drug'); const [text, setText] = useState(drugExample); const [gene, setGene] = useState('MYC');
-  const [dataset, setDataset] = useState<'tahoe' | 'k562'>('tahoe'); const [cell, setCell] = useState(0);
-  const [maxTokens, setMaxTokens] = useState(512); const [seed, setSeed] = useState(42); const [temperature, setTemperature] = useState(0.7);
-  const [custom, setCustom] = useState<ReturnType<typeof parseExpressionCSV> | null>(null); const [filename, setFilename] = useState(''); const [error, setError] = useState('');
-  const demo = tab === 'Example data' && sample === 'synthetic';
-  const effectiveDataset = tab === 'Your data' ? dataset : kind === 'drug' ? 'tahoe' : 'k562';
-  async function submit(e: React.FormEvent) {
-    e.preventDefault(); setError('');
-    if (demo) { runDemo(kind); return; }
-    if (!ready) { connect(); return; }
-    if (tab === 'Your data' && !custom) { setError('Choose a gene expression CSV first.'); return; }
-    try { await run({ dataset: effectiveDataset, cell_index: cell, perturbation: text, ...(kind === 'knockdown' && effectiveDataset === 'k562' ? { knockdown_gene: gene } : {}), max_tokens: maxTokens, seed, temperature, ...(tab === 'Your data' ? custom! : {}) }); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Prediction could not start.'); }
+import { pageHref } from '../lib/pages';
+import { useRef, useState } from 'react';
+import { Play, Upload } from 'lucide-react';
+import { drugExample } from '../lib/demo';
+import { buildPrediction, datasetFor, readExpression, uppercaseSymbol } from '../lib/experiment';
+import type { Expression, Kind, Prediction, Scenario } from '../lib/types';
+
+type Props = {
+  busy: boolean;
+  ready: boolean;
+  connected: boolean;
+  offline: boolean;
+  connect: () => void;
+  runDemo: (kind: Kind, scenario: Scenario) => void;
+  run: (payload: Prediction) => Promise<void>;
+};
+
+export function Experiment({ busy, ready, connected, offline, runDemo, run, connect }: Props) {
+  const [customSource, setCustomSource] = useState(false);
+  const [sample, setSample] = useState<'synthetic' | 'google'>('synthetic');
+  const [scenario, setScenario] = useState<Scenario>('A');
+  const [kind, setKind] = useState<Kind>('drug');
+  const [text, setText] = useState(drugExample);
+  const [gene, setGene] = useState('MYC');
+  const [cell, setCell] = useState('0');
+  const [maxTokens, setMaxTokens] = useState('512');
+  const [seed, setSeed] = useState('42');
+  const [temperature, setTemperature] = useState('0.7');
+  const [custom, setCustom] = useState<Expression | null>(null);
+  const [filename, setFilename] = useState('');
+  const [error, setError] = useState('');
+  const [reading, setReading] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const uploadId = useRef(0);
+  const demo = !customSource && sample === 'synthetic';
+  const decoder = datasetFor(kind) === 'tahoe' ? 'Tahoe' : 'K562';
+
+  function discardControl() {
+    uploadId.current++;
+    setCustom(null);
+    setFilename('');
+    setReading(false);
+    setError('');
   }
-  return <section className="experiment panel" aria-labelledby="experiment-heading">
-    <h2 id="experiment-heading">Set up an experiment</h2>
-    <div className="tabs" role="tablist" aria-label="Input source">{['Example data', 'Your data'].map(t => <button key={t} role="tab" aria-selected={tab === t} aria-controls="experiment-fields" id={`input-${t.replace(' ', '-')}`} onClick={() => { setTab(t); setError(''); }}>{t}</button>)}</div>
-    <form id="experiment-fields" role="tabpanel" aria-labelledby={`input-${tab.replace(' ', '-')}`} onSubmit={submit}>
-      <label htmlFor="perturbation-kind">Perturbation</label><select id="perturbation-kind" value={kind} onChange={e => setKind(e.target.value)}><option value="drug">Drug response</option><option value="knockdown">Gene knockdown</option></select>
-      {tab === 'Example data' ? <><label htmlFor="sample">Sample</label><select id="sample" value={sample} onChange={e => setSample(e.target.value)}><option value="synthetic">Synthetic epithelial cell · demo</option><option value="google">Google {kind === 'drug' ? 'Tahoe' : 'K562'} control · real inference</option></select>{!demo && <><label htmlFor="cell">Control cell index (0–99)</label><input id="cell" type="number" min="0" max="99" value={cell} onChange={e => setCell(e.target.valueAsNumber)} required/></>}</> : <>
-        <label htmlFor="decoder">Matched dataset / decoder</label><select id="decoder" value={dataset} onChange={e => setDataset(e.target.value as 'tahoe' | 'k562')}><option value="tahoe">Tahoe · drug screens</option><option value="k562">K562 · CRISPRi</option></select>
-        <label className="upload-zone" htmlFor="csv-file"><Upload size={23}/><b>{filename || 'Choose expression CSV'}</b><span>gene,expression · up to 2 MB</span><input id="csv-file" type="file" accept=".csv,text/csv" onChange={async e => { const file = e.target.files?.[0]; setError(''); setCustom(null); setFilename(''); if (!file) return; try { if (file.size > 2_000_000) throw new Error('CSV must be smaller than 2 MB.'); setCustom(parseExpressionCSV(await file.text())); setFilename(file.name); } catch (e) { setError(e instanceof Error ? e.message : 'Could not read the file.'); } }}/></label>
-        <p className="field-note">Use normalized log1p expression with uppercase gene symbols. The decoder must match your assay. <a href="/field-notes/prepare-expression-data/">CSV guide</a></p>
-      </>}
-      {demo ? <><label htmlFor="demo-treatment">Treatment</label><input id="demo-treatment" value={kind === 'drug' ? 'Example compound' : 'Example gene knockdown'} readOnly/><label>Baseline genes (preview)</label><div className="gene-chips">{['ACTB', 'GAPDH', 'MALAT1', 'RPLP0'].map(g => <span key={g}>{g}</span>)}</div><p className="sample-note"><FlaskConical size={17}/> Synthetic example · for exploring the interface</p></> : kind === 'knockdown' && effectiveDataset === 'k562' ? <><label htmlFor="gene">Knockdown gene</label><input id="gene" value={gene} onChange={e => setGene(e.target.value.toUpperCase())} pattern="[A-Za-z0-9.\-]{1,30}" required/><p className="field-note">The engine adds the gene’s official knowledge-graph description.</p></> : <><label htmlFor="treatment">Treatment and experimental conditions</label><textarea id="treatment" rows={5} value={text} onChange={e => setText(e.target.value)} maxLength={4000} required/><p className="field-note">Use the model’s exact field names, SMILES and explicit concentration units.</p></>}
-      {!demo && <details className="generation-settings"><summary>Generation settings</summary><div className="settings-grid"><label>Output tokens<input type="number" min="32" max="8192" value={maxTokens} onChange={e => setMaxTokens(e.target.valueAsNumber)} required/></label><label>Temperature<input type="number" min="0" max="2" step="0.1" value={temperature} onChange={e => setTemperature(e.target.valueAsNumber)} required/></label><label>Seed<input type="number" min="0" max="2147483647" value={seed} onChange={e => setSeed(e.target.valueAsNumber)} required/></label></div><p className="field-note">512 tokens is a quick preview. Google’s evaluation uses up to 8,192 tokens at temperature 0.7.</p></details>}
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary run-button" disabled={busy}><Play size={16}/>{demo ? 'Run example' : ready ? 'Run prediction' : 'Connect & load model'}</button>
-      {!demo && <small className="research-note">Research use only. Predictions require biological validation.</small>}
+
+  async function chooseFile(file?: File) {
+    discardControl();
+    if (!file) return;
+    const id = uploadId.current;
+    setReading(true);
+    try {
+      const parsed = await readExpression(file);
+      if (id === uploadId.current) { setCustom(parsed); setFilename(file.name); }
+    } catch (e) {
+      if (id === uploadId.current) setError(e instanceof Error ? e.message : 'Could not read the file.');
+    } finally {
+      if (id === uploadId.current) setReading(false);
+    }
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError('');
+    if (busy || reading) return;
+    if (demo) { runDemo(kind, scenario); return; }
+    if (!ready || offline) return;
+    let payload: Prediction;
+    try {
+      payload = buildPrediction({
+        kind, source: customSource ? 'custom' : 'sample', custom, cell: parseFloat(cell),
+        text, gene, maxTokens: parseFloat(maxTokens), seed: parseFloat(seed), temperature: parseFloat(temperature),
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Check your inputs.');
+      return;
+    }
+    // The engine banner reports transport errors and retains the previous run.
+    await run(payload).catch(() => {});
+  }
+
+  return <section className="ws-experiment" aria-labelledby="experiment-heading">
+    <h2 id="experiment-heading">Experiment</h2>
+    <div className="ws-selector" role="group" aria-label="Input source">
+      <button aria-pressed={!customSource} disabled={busy} onClick={() => {
+        if (customSource) { discardControl(); setCustomSource(false); }
+      }}>Example data</button>
+      <button aria-pressed={customSource} disabled={busy || offline} onClick={() => {
+        if (!customSource) { setError(''); setCustomSource(true); }
+      }}>Your data</button>
+    </div>
+    <form onSubmit={submit} autoComplete="off">
+      <fieldset disabled={busy}>
+        <label>Perturbation
+          <select id="perturbation-kind" value={kind} onChange={event => {
+            discardControl();
+            setKind(event.target.value as Kind);
+            setCell('0');
+          }}>
+            <option value="drug">Drug response</option>
+            <option value="knockdown">Gene knockdown</option>
+          </select>
+        </label>
+        {customSource ? <>
+          <label>Matched decoder<input id="decoder" readOnly value={decoder}/></label>
+          <label className="ws-file">
+            <Upload size={17} aria-hidden="true"/>
+            <span>{reading ? 'Reading file…' : filename || 'Choose expression CSV'}</span>
+            <input id="csv-file" key={kind} type="file" aria-label="Choose expression CSV" accept=".csv,text/csv"
+              onChange={event => { void chooseFile(event.target.files?.[0]); event.target.value = ''; }}/>
+          </label>
+          <p className="ws-help">
+            {custom ? `${custom.genes.length.toLocaleString('en-US')} genes loaded. ` : 'Use the header gene,expression and normalized log1p values. Limit 2 MB. '}
+            <a href={pageHref('/field-notes/prepare-expression-data/')} target="_blank" rel="noreferrer">CSV guide</a>
+          </p>
+        </> : <>
+          <label>Control sample
+            <select id="sample" value={sample} onChange={event => {
+              setSample(event.target.value as typeof sample);
+              setError('');
+            }}>
+              <option value="synthetic">Synthetic cell (8 genes)</option>
+              {!offline && <option value="google">{decoder} control from Google</option>}
+            </select>
+          </label>
+          {demo ? <label>Example treatment
+            <select id="demo-treatment" value={scenario} onChange={event => setScenario(event.target.value as Scenario)}>
+              {['A', 'B'].map(id => <option value={id} key={id}>Example {kind === 'drug' ? 'compound' : 'knockdown'} {id}</option>)}
+            </select>
+          </label> : <label>Control cell index (0–99)
+            <input id="cell" type="number" min="0" max="99" value={cell} onChange={e => setCell(e.target.value)} required/>
+          </label>}
+        </>}
+
+        {!demo && (kind === 'knockdown' ? <>
+          <label>Knockdown gene
+            <input id="gene" value={gene} onChange={e => setGene(uppercaseSymbol(e.target.value))}
+              maxLength={30} pattern={String.raw`[A-Za-z0-9][A-Za-z0-9.\-]{0,29}`} required/>
+          </label>
+          <p className="ws-help">The K562 decoder uses the gene description supplied with the model.</p>
+        </> : <>
+          <label>Treatment and conditions
+            <textarea id="treatment" rows={5} value={text} onChange={e => setText(e.target.value)} maxLength={4000} required/>
+          </label>
+          <p className="ws-help">Keep the model’s field names and specify concentration units.</p>
+        </>)}
+
+        {!demo && <details open={settings} className="ws-settings" onToggle={event => setSettings(event.currentTarget.open)}>
+          <summary>Generation settings</summary>
+          <div className="ws-settings-fields" onInvalid={() => setSettings(true)}>
+            <label>Tokens<input type="number" min="32" max="8192" value={maxTokens} onChange={event => setMaxTokens(event.target.value)} required/></label>
+            <label>Temperature<input type="number" min="0" max="2" step="any" value={temperature} onChange={event => setTemperature(event.target.value)} required/></label>
+            <label>Seed<input type="number" min="0" max="2147483647" value={seed} onChange={event => setSeed(event.target.value)} required/></label>
+          </div>
+          <p className="ws-help">A short token limit can truncate a prediction. Partial runs cannot be compared.</p>
+        </details>}
+
+        {error && <p className="ws-error" role="alert">{error}</p>}
+        {demo || ready ? <button className="primary ws-run" disabled={busy || reading}>
+          <Play size={16} aria-hidden="true"/>{demo ? 'Run example' : 'Run prediction'}
+        </button> : connected
+          ? <p className="ws-help">Load the model above to enable predictions.</p>
+          : <button className="primary ws-run" type="button" onClick={connect}>Connect engine</button>}
+        <p className="ws-help">{demo ? 'Fictional data. No model or download required.' : 'Use de-identified research data only. Check that the assay matches the decoder.'}</p>
+      </fieldset>
     </form>
   </section>;
 }

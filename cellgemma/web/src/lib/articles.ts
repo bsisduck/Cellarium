@@ -1,27 +1,93 @@
-export type Article = { slug: string; title: string; description: string; category: string; minutes: number; sections: { title: string; paragraphs: string[] }[]; sources: { title: string; url: string }[] };
+export type Article = {
+  slug: string;
+  title: string;
+  description: string;
+  category: string;
+  sections: { title: string; paragraphs: string[] }[];
+  sources: { title: string; url: string }[];
+};
+
+const modelCard = { title: 'CellGemma E4B model card', url: 'https://huggingface.co/google/cellgemma-e4b' };
 export const articles: Article[] = [
-  { slug: 'cellgemma-is-not-a-chatbot', title: 'CellGemma is not a chatbot', description: 'A practical introduction to perturbation prediction, and a better way to frame your first experiment.', category: 'Getting started', minutes: 4,
+  {
+    slug: 'cellgemma-is-not-a-chatbot',
+    title: 'What CellGemma predicts',
+    description: 'Learn what goes into a prediction and how the notebook fits into your study.',
+    category: 'Getting started',
     sections: [
-      { title: 'Start with an experiment, not a conversation', paragraphs: ['A chat box is an awkward interface for a model whose output is a ranked list of genes. Cellarium instead asks for the ingredients of an experiment: a baseline expression profile, a perturbation description, and a compatible dataset decoder. Those choices stay visible beside the result, so you can trace a prediction back to its inputs.', 'The synthetic example is a way to learn this interface without downloading weights. Its gene labels and chart values are fictional. Switching to a Google control sample runs the actual model on your Mac; it does not turn the demo values into scientific observations.'] },
-      { title: 'A specific input contract', paragraphs: ['Google describes CellGemma as a non-conversational model built on Gemma 4 E4B. Its prompt combines experimental conditions, ranked baseline genes and a dataset-wide mean-shift prediction. The output describes residual gene changes relative to that baseline. Replacing this structure with an ordinary question changes the task the model sees.', 'Cellarium builds the required prompt in the local engine. The editable treatment field is for experimental conditions, not system instructions. For gene knockdown examples, the engine looks up the supplied knowledge-graph description rather than sending only a gene symbol.'] },
-      { title: 'Make your first run inspectable', paragraphs: ['Start with one supplied control and a short output limit. Check that the input, selected decoder, output length and provenance are what you intended. Export the full experiment JSON to keep the parameters alongside the raw output. Then increase the output limit before interpreting a fuller prediction.', 'A successful run proves that the software produced an output. It does not show that a biological effect will occur. Treat the result as a hypothesis, compare it with suitable baselines, and validate it in your research workflow.'] }
-    ], sources: [{ title: 'Google CellGemma model card and prompt contract', url: 'https://huggingface.co/google/cellgemma-e4b' }] },
-  { slug: 'from-gene-ranks-to-expression', title: 'From gene ranks to expression', description: 'Why a ranked residual and a quantitative expression change answer different questions.', category: 'Reading results', minutes: 5,
+      { title: 'The starting point', paragraphs: [
+        'CellGemma represents a cell as an ordered sequence of active genes. Google extended the model vocabulary with dedicated gene tokens. The supplied control, a dataset-specific expected response and a description of the experimental condition provide context.',
+        'Cellarium currently exposes two pairings. A drug response uses Tahoe. A gene knockdown uses K562. The decoder follows your choice even when you import a control file. Choosing an experiment does not run the model.',
+      ] },
+      { title: 'A ranked list becomes a table', paragraphs: [
+        'The model generates signed gene symbols. The decoder uses their order and the baseline to estimate expression. Look for an output limit warning before reading the table. A partial list can lead to misleading comparisons.',
+        'The synthetic example uses invented numbers for eight fictional genes. It lets you practice reading the chart and checking the export without installing a model.',
+      ] },
+      { title: 'Put the result in context', paragraphs: [
+        'Write down what you expected before looking at a result. In Study, attach the result JSON to your note. Preserve the full export separately, since the note keeps a short snapshot.',
+        'The optional Study tools can explain a selected passage or generate questions with a compatible text model. Review the exact passage and check the response against your source. Model-generated explanations are unverified.',
+      ] },
+    ],
+    sources: [modelCard, { title: 'Google DeepMind overview of CellGemma', url: 'https://deepmind.google/models/gemma/cellgemma/' }],
+  },
+  {
+    slug: 'from-gene-ranks-to-expression',
+    title: 'From gene ranks to expression',
+    description: 'A signed residual and a total expression change can point in opposite directions.',
+    category: 'Reading results',
     sections: [
-      { title: 'There are two stages', paragraphs: ['CellGemma first generates signed gene symbols. A dataset-specific ExpressionDecoder then turns the ordered output and baseline expression into continuous predictions. Cellarium runs both stages locally. The small second stage is essential: a sign and a position in a list are not expression measurements.', 'The app preserves the original decoder weights and ports their inference calculation to MLX. Its validation script compares each supplied decoder with the reference PyTorch calculation. That checks the numerical port, not the scientific suitability of a decoder for a new assay.'] },
-      { title: 'Read the chart and rank separately', paragraphs: ['The chart displays predicted expression minus control expression in the supplied normalized log1p scale. Residual rank describes a different comparison: the model’s ordered response relative to the mean-shift baseline. A gene can therefore have a residual direction that differs from its total change from control.', 'The results table labels the residual rank explicitly. A row marked “Mean baseline” was not assigned a recognized residual in this output. It can still have a total change because the dataset-wide baseline contributes to the prediction. The CSV exports both quantities so you can examine that distinction.'] },
-      { title: 'A short generation is a preview', paragraphs: ['When generation reaches its token limit, the app marks the prediction as partial. Missing genes should not be read as evidence of no response. A short list is useful for checking the pipeline, but it changes what the reconstruction stage receives.', 'For comparison runs, keep your data preprocessing, decoder, sampling settings and generation budget consistent. Save the raw output with the reconstructed values. That makes unexpected differences easier to investigate than a screenshot of the largest bars alone.'] }
-    ], sources: [{ title: 'Google: ExpressionDecoder reconstruction example', url: 'https://huggingface.co/google/cellgemma-e4b#2-run-cellgemma-generation-and-expressiondecoder-reconstruction' }] },
-  { slug: 'prepare-expression-data', title: 'Prepare expression data for a local run', description: 'The CSV contract, normalization assumptions and decoder checks used by Cellarium.', category: 'Data guide', minutes: 4,
+      { title: 'Choose the reference', paragraphs: [
+        'Take a fictional gene with a control value of 1.0, a mean baseline of 4.0 and predicted expression of 3.0. Subtract the baseline from the prediction to get a residual of −1.0. Subtract the control instead and the total change is +2.0.',
+        'In the model, the mean baseline equals the control plus the decoder’s average shift, floored at zero. A zero residual can still leave a nonzero change from control. In a model export the values use normalized log1p units. The example uses arbitrary units.',
+      ] },
+      { title: 'Read rank independently', paragraphs: [
+        'A residual rank records position among the model’s positive or negative tokens. It does not measure effect size, confidence or statistical significance. Genes without a recognized residual retain the expected baseline. In particular, a missing token in a truncated result is inconclusive.',
+      ] },
+      { title: 'Use comparison carefully', paragraphs: [
+        'Compare runs only if their controls, gene panel, units, experiment type, decoder and mean baseline match. Check settings, provenance and output completeness. If you have matched measurements, import observed final expression in the same units. The chart subtracts the matching control.',
+        'A correlation describes agreement in the pattern across genes. Two sets of values can be perfectly correlated while differing substantially in magnitude. Constant vectors have no defined Pearson correlation. A single comparison cannot establish performance on independent data.',
+      ] },
+    ],
+    sources: [modelCard, { title: 'CellGemma technical report', url: 'https://storage.googleapis.com/deepmind-media/gemma/cellgemma-report.pdf' }],
+  },
+  {
+    slug: 'prepare-expression-data',
+    title: 'Check an expression file',
+    description: 'Confirm the file format, units and decoder before importing an existing dataset.',
+    category: 'Data guide',
     sections: [
-      { title: 'Use an explicit, small file format', paragraphs: ['Cellarium accepts an unquoted two-column CSV with the exact header gene,expression. Each subsequent row contains one unique gene symbol and one numeric expression value. For example, ACTB,4.2 is a valid row. Upload between 10 and 30,000 rows, with a total file size below 2 MB. File parsing happens in your browser.', 'The importer uppercases gene symbols, rejects duplicates, and checks for missing, negative and non-finite values. It does not silently combine repeated genes or choose a missing-value imputation strategy. Repair those decisions in the data preparation step where they can be documented.'] },
-      { title: 'Raw counts need preprocessing', paragraphs: ['The model’s documented pipeline uses pseudobulked, protein-coding expression data with library-size normalization and a log1p transformation. The app expects the already-prepared values. It does not infer a normalization method from a file or transform raw sequencing counts on your behalf.', 'The engine rejects expression values outside its input range and requires every supplied gene to exist in the selected decoder’s mean-shift dictionary. Passing those checks establishes format compatibility. It does not establish that the experiment has the same distribution as the decoder’s training data.'] },
-      { title: 'Choose a compatible decoder', paragraphs: ['The initial web interface supports Tahoe and K562 workflows. Other pretrained decoders are preserved with the model export for programmatic use, but are not interchangeable. Pick a decoder that matches your assay and normalization; do not choose one merely because its gene dictionary accepts the file.', 'Keep your preparation script, source dataset reference and experiment settings together. The exported JSON includes the selected dataset and generation parameters, but it cannot document preprocessing steps performed before you opened the app. Avoid uploading identifiable patient metadata; the input format requires only gene symbols and expression.'] }
-    ], sources: [{ title: 'Google: input preprocessing and decoder choice', url: 'https://huggingface.co/google/cellgemma-e4b#best-practices' }] },
-  { slug: 'local-mlx-and-privacy', title: 'What “local” means in a web application', description: 'Follow the data from a hosted interface to an MLX model running on your own Mac.', category: 'Under the hood', minutes: 4,
+      { title: 'Check the two columns', paragraphs: [
+        'Use a UTF-8 CSV with the header gene,expression and one row per gene. Supply 10 to 30,000 unique gene symbols and stay within 2 MB. The importer trims whitespace and uppercases symbols. It rejects duplicates and empty, negative, nonfinite or out-of-range values.',
+        'Only the gene and expression columns belong in this file. Keep patient details, identifiers and free text out of the app.',
+      ] },
+      { title: 'Confirm the scale and source', paragraphs: [
+        'The input contract expects normalized log1p expression between 0 and 100. A range check cannot detect every incorrectly normalized file. Verify units, gene coverage and the source of the control before proceeding.',
+        'The dataset-specific mean shift must cover every supplied gene. Recognizing the gene symbols alone cannot establish that the dataset is suitable for the decoder.',
+      ] },
+      { title: 'Document decisions', paragraphs: [
+        'Record the dataset version and preparation steps in a project note. For comparisons with measurements, verify that they match the selected condition, control and gene panel. The app cannot verify that pairing from a two-column file alone.',
+      ] },
+    ],
+    sources: [modelCard],
+  },
+  {
+    slug: 'local-mlx-and-privacy',
+    title: 'Where your files and requests go',
+    description: 'Follow a browser or Mac experiment from setup to a saved project.',
+    category: 'Privacy',
     sections: [
-      { title: 'The website and the model have different jobs', paragraphs: ['Bun builds the interface into static pages and browser assets. A CDN can serve those files without hosting an inference GPU. The browser then connects to a separate engine bound to the loopback address on your own Mac. That engine loads MLX weights into unified memory and performs generation.', 'A hosted website cannot run native MLX simply by adding a JavaScript package. The local companion is an explicit part of this design. Apple Silicon and a working local installation are required for real predictions. The synthetic interface example works without them.'] },
-      { title: 'The first load uses the network', paragraphs: ['The engine downloads weights and supporting assets from Hugging Face when they are not cached. Subsequent loads reuse the cache. If you provide a fully downloaded local model path, inference can operate without downloading model files. Keep the local web build available as well if you need to use the whole interface offline.', 'Experiment inputs travel from the browser to the loopback engine. This app does not send them to a cloud inference provider. A hosted page still contacts its hosting service to obtain the website, and the initial model download contacts Hugging Face. These are separate from prediction requests.'] },
-      { title: 'Pair deliberately', paragraphs: ['The engine prints a fresh session key at startup. The browser keeps it in tab-scoped session storage after pairing. Requests also pass an origin check, so a deployed domain must be explicitly permitted when you start the engine. A browser may additionally ask for local-network permission.', 'Restarting the engine invalidates the old key. If a browser blocks a hosted-to-local connection, open the same application at its local address. Never expose the engine port through a public tunnel to work around that restriction. The deployment guide explains the supported local workflow.'] }
-    ], sources: [{ title: 'MLX framework', url: 'https://github.com/ml-explore/mlx' }, { title: 'MLX language-model tooling', url: 'https://github.com/ml-explore/mlx-lm' }] }
+      { title: 'Opening the app', paragraphs: [
+        'The Mac app checks local storage on startup. Only an explicit load or download starts model setup. A first download requests model assets from Hugging Face. Subsequent loads can use the completed cache offline.',
+        'The website serves static pages and images. A browser prediction requires the separate local companion listening on this computer. The native app communicates with its own engine through a private pipe.',
+      ] },
+      { title: 'Pairing and notes', paragraphs: [
+        'The companion prints a temporary key. Keep it private and disconnect when you finish. Remembering the key for the tab is optional. Only pair from an origin you trust.',
+        'Study keeps drafts in memory unless you opt into browser storage or export a project. A study tool sends only the text shown in its request preview to the loopback service you choose. Verify that service’s retention and forwarding behavior first.',
+      ] },
+      { title: 'Before sharing', paragraphs: [
+        'Full result exports include input descriptions, the generated response, control values and metadata. Project files may include notes, sources and result snapshots. Review all fields and file locations, including automatic cloud sync. Keep sensitive files out of public repositories.',
+      ] },
+    ],
+    sources: [{ title: 'MLX framework', url: 'https://github.com/ml-explore/mlx' }, { title: 'MLX language-model tooling', url: 'https://github.com/ml-explore/mlx-lm' }],
+  },
 ];

@@ -1,46 +1,108 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { engineRequest, readState, savedKey, storeKey, type EngineAction } from './engine';
 import type { EngineState, Prediction, Result } from './types';
-const endpoint = 'http://127.0.0.1:8767';
+
+const empty: EngineState = { model: 'not_loaded', job: null };
+
 export function useEngine(onResult: (result: Result) => void) {
   const [key, setKey] = useState('');
   const [connected, setConnected] = useState(false);
-  const [state, setState] = useState<EngineState>({ model: 'not_loaded', job: null });
+  const [state, setState] = useState<EngineState>(empty);
   const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const [actionError, setActionError] = useState('');
   const received = useRef('');
-  const resultCallback = useRef(onResult); resultCallback.current = onResult;
-  const request = useCallback(async (path: string, body?: unknown, override?: string) => {
-    const response = await fetch(endpoint + path, { method: body === undefined ? 'GET' : 'POST', headers: { Authorization: `Bearer ${override ?? key}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(6000), cache: 'no-store' });
-    const data = await response.json();
-    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Check the input format and settings.');
-    return data;
-  }, [key]);
-  useEffect(() => { try { setKey(sessionStorage.getItem('cellarium-engine-key') || ''); } catch {} }, []);
-  const update = useCallback((next: EngineState) => {
-    setState(next); setConnected(true); setError('');
-    if (next.job?.status === 'done' && next.job.result && received.current !== next.job.id) { received.current = next.job.id; resultCallback.current(next.job.result); }
+  const resultCallback = useRef(onResult);
+  const sequence = useRef(0);
+  const posting = useRef(false);
+  resultCallback.current = onResult;
+
+  useEffect(() => { setKey(savedKey()); }, []);
+
+  const update = useCallback((snapshot: EngineState) => {
+    const { state, result } = readState(snapshot, received.current);
+    setState(state);
+    setConnected(true);
+    setError('');
+    if (state.job && result) {
+      received.current = state.job.id;
+      resultCallback.current(result);
+    }
+    return state.job?.status === 'running' || state.job?.status === 'queued';
   }, []);
+
   useEffect(() => {
     if (!key) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
-      try { const next = await request('/state'); if (active) update(next); }
-      catch (e) { if (active) { setConnected(false); setError(e instanceof Error ? e.message : 'Local engine unavailable.'); } }
-      if (active) timer = setTimeout(poll, 1200);
+      const current = sequence.current;
+      let delay = 1200;
+      if (!posting.current) {
+        try {
+          const next = await engineRequest(key, '/state', undefined, received.current);
+          if (active && current === sequence.current) delay = update(next) ? 1200 : 5500;
+        } catch (e) {
+          if (active && current === sequence.current) {
+            setConnected(false);
+            setError(e instanceof Error ? e.message : 'Local engine unavailable.');
+            delay = 5500;
+          }
+        }
+      }
+      if (active) timer = setTimeout(poll, delay);
     }
     void poll();
     return () => { active = false; clearTimeout(timer); };
-  }, [key, request, update]);
-  const pair = async (value: string) => {
-    const next = await request('/state', undefined, value.trim());
-    update(next); setKey(value.trim());
-    try { sessionStorage.setItem('cellarium-engine-key', value.trim()); } catch {}
+  }, [key, update, pending]);
+
+  const pair = async (value: string, remember = false, signal?: AbortSignal) => {
+    const token = value.trim();
+    const next = await engineRequest(token, '/state', undefined, received.current, signal);
+    if (signal?.aborted) return;
+    update(next);
+    sequence.current++;
+    setKey(token);
+    setActionError('');
+    storeKey(remember ? token : undefined);
   };
-  const action = async (path: string, body: unknown = {}) => {
+
+  const action = async (path: EngineAction, body: unknown = {}) => {
+    if (posting.current) throw new Error('Wait for the current request to finish.');
+    const current = ++sequence.current;
+    posting.current = true;
+    setPending(true);
+    setActionError('');
+    try {
+      await engineRequest(key, path, body);
+      const next = await engineRequest(key, '/state', undefined, received.current);
+      if (current === sequence.current) update(next);
+    } catch (e) {
+      if (current === sequence.current) setActionError(e instanceof Error ? e.message : 'The action failed.');
+      throw e;
+    } finally {
+      if (current === sequence.current) {
+        posting.current = false;
+        setPending(false);
+      }
+    }
+  };
+
+  const disconnect = () => {
+    sequence.current++;
+    posting.current = false;
+    received.current = '';
+    setPending(false);
+    setKey('');
+    setConnected(false);
+    setState(empty);
     setError('');
-    try { await request(path, body); update(await request('/state')); }
-    catch (e) { setError(e instanceof Error ? e.message : 'The action failed.'); throw e; }
+    setActionError('');
+    storeKey();
   };
-  const disconnect = () => { setKey(''); setConnected(false); setState({ model: 'not_loaded', job: null }); try { sessionStorage.removeItem('cellarium-engine-key'); } catch {} };
-  return { state, connected, error, pair, disconnect, action, predict: (payload: Prediction) => action('/predict', payload), busy: connected && !!state.job && ['queued', 'running'].includes(state.job.status) };
+  return {
+    state, connected, paired: !!key, error: error || actionError,
+    pair, disconnect, action, predict: (payload: Prediction) => action('/predict', payload),
+    pending, busy: pending || (connected && !!state.job && ['queued', 'running'].includes(state.job.status)),
+  };
 }

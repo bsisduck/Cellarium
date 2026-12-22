@@ -1,0 +1,82 @@
+.about { max-width: 1230px; margin: auto; font-size: 17px }
+.about-intro, .gallery-details, .about-example, .about-scope {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(44px, 6vw, 88px);
+}
+.about-intro { min-height: min(60vh, 590px); padding: 8px 0 42px; gap: 12px }
+.about h1 { font-size: clamp(54px, 6.5vw, 92px); font-weight: 570; line-height: 1.035; max-width: 11ch; letter-spacing: -.04em }
+.about h2 { font-size: clamp(30px, 3.3vw, 46px); font-weight: 570; line-height: 1.1; letter-spacing: -.043em }
+.about p { color: var(--muted); line-height: 1.6; margin-bottom: 20px; text-wrap: pretty }
+.about-intro p { margin: 24px 0 0; max-width: 44ch; font-size: clamp(17px, 1.55vw, 21px) }
+.about .intro-note { font-size: 14px; margin-top: 15px; max-width: none }
+.about-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px }
+.about-actions a { display: inline-flex; gap: 4px; align-items: center }
+.about-intro .about-actions { margin-top: 32px }
+.about-intro .button { padding: 12px 20px; font-size: 16px; border-radius: 9px }
+.cell-portrait { position: relative; margin: 0 }
+.cell-portrait canvas { width: 100%; height: auto; display: block }
+.about figcaption { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums }
+.cell-portrait figcaption { position: absolute; right: 0; bottom: 5%; font-size: 12px }
+.product-gallery, .about-method, .about-scope { border-top: 1px solid var(--border); padding-block: clamp(42px, 6vw, 82px) }
+.product-gallery { padding-top: 0 }
+.gallery-chooser { display: flex; align-items: center; gap: clamp(18px, 4vw, 64px); margin-bottom: clamp(28px, 4vw, 56px) }
+.gallery-chooser button {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  border-radius: 0;
+  border-top: 3px solid transparent;
+  font-size: 16px;
+  padding: 20px 4px 8px;
+  margin-top: -1px;
+}
+.gallery-chooser button:hover:not(:disabled) { background: transparent; color: var(--ink) }
+.gallery-chooser button[aria-pressed=true] { border-color: var(--teal); color: var(--ink) }
+.gallery-details { grid-template-columns: minmax(0, .8fr) minmax(0, 1.65fr) }
+.gallery-details p { margin-block: 20px }
+.gallery-details figure { text-align: center }
+.gallery-details .screen-preview { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in }
+.about .enlarged { padding: 16px; max-width: 96vw; max-height: 95svh }
+.about .enlarged > div { display: flex; align-items: center; justify-content: space-between; gap: 18px; font-size: 15px; margin-bottom: 12px }
+.about .enlarged img { display: block; max-height: 80svh; width: auto; margin: auto }
+.gallery-details img { display: block; width: 100%; aspect-ratio: 1.57; object-fit: contain; border-radius: 12px }
+.gallery-details figcaption { margin-top: 14px }
+.about-method h2 { margin-bottom: 32px }
+.about .fall { color: var(--chart-down) }
+.about .rise { color: var(--chart-up) }
+.example-profile { font-variant-numeric: tabular-nums }
+.example-profile > div { display: grid; grid-template-columns: 90px 1fr 40px; align-items: center; gap: 18px; padding-block: 9px }
+.example-profile b { font-weight: 540 }
+.about-track { background: var(--strip); border-radius: 3px; height: 14px }
+.about-track span { display: block; height: 100%; background: var(--muted); border-radius: inherit }
+.example-profile > div:nth-child(2) .about-track span { background: var(--border-strong) }
+.example-profile > div:nth-child(3) .about-track span { background: var(--chart-up) }
+.example-profile figcaption { margin-top: 12px }
+.about-scope { align-items: start; padding-bottom: 48px }
+.about-scope .about-actions { gap: 24px }
+@media (max-width: 830px) {
+  .about { font-size: 16px }
+  .about-intro { grid-template-columns: 1.15fr 1fr; min-height: 0; padding-block: 26px 52px }
+  .about-intro .button { font-size: 14px; padding: 10px 12px }
+  .about-intro .about-actions { margin-top: 24px }
+  .cell-portrait figcaption { bottom: 0 }
+  .gallery-details, .about-example, .about-scope { grid-template-columns: 1fr; gap: 24px }
+  .about h2 { max-width: 23ch }
+  .gallery-details p { max-width: 60ch; margin-block: 12px }
+  .example-profile > div { gap: 8px }
+}
+@media (max-width: 630px) {
+  .about-intro { grid-template-columns: 1fr; padding: 14px 0 24px; gap: 4px }
+  .about-intro h1 { font-size: clamp(45px, 11vw, 62px); max-width: 11ch }
+  .about-intro p { margin: 17px 0 0 }
+  .about .intro-note { font-size: 13px; margin-top: 12px }
+  .about-intro .about-actions { gap: 7px; margin-top: 18px }
+  .about-intro .button { padding: 10px; font-size: 13px }
+  .cell-portrait { width: min(100%, 360px); margin: 0 auto }
+  .cell-portrait figcaption { font-size: 11px }
+  .gallery-chooser { gap: 9px; justify-content: space-between }
+  .gallery-chooser button { font-size: 13px; flex-direction: column; padding: 14px 1px 5px }
+  .about-scope .about-actions { gap: 14px; font-size: 14px }
+}

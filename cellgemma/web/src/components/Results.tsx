@@ -1,29 +1,114 @@
-import { useState } from 'react';
-import { Download, Laptop, Search } from 'lucide-react';
-import type { Result } from '../lib/types';
+import { useMemo, useState } from 'react';
+import { Download, Search } from 'lucide-react';
 import { csvFor, download } from '../lib/demo';
-export function Results({ result }: { result: Result }) {
-  const [filter, setFilter] = useState('');
-  const [direction, setDirection] = useState('all');
-  const visible = result.rows.filter(r => r.gene.toLowerCase().includes(filter.toLowerCase()) && (direction === 'all' || (direction === 'up' ? r.change > 0 : r.change < 0)));
-  const chart = visible.slice(0, 8);
-  const extent = Math.max(...chart.map(r => Math.abs(r.change)), 0.1);
-  return <section className="results panel" aria-labelledby="results-heading">
-    <div className="results-heading"><div><h2 id="results-heading">Predicted gene response</h2><span className={`badge ${result.mode === 'demo' ? 'demo' : 'live'}`}>{result.mode === 'demo' ? 'Demo data' : 'Local prediction'}</span></div><button onClick={() => download(`cellarium-${result.mode}-${result.dataset}.csv`, csvFor(result))}><Download size={18}/><span>Export CSV</span></button></div>
-    <div className="results-body">
-      {result.mode === 'model' && <><div className="result-meta"><span>{result.dataset} decoder</span><span>{result.tokens} tokens</span><span>{result.seconds}s</span></div>{result.truncated && <p className="notice">Output reached the token limit. This is a partial prediction; use a larger output limit for a fuller gene list.</p>}
-      <div className="filters"><label><Search size={16}/><input aria-label="Filter genes" value={filter} onChange={e => setFilter(e.target.value)} placeholder="Find a gene"/></label><select aria-label="Filter by expression change" value={direction} onChange={e => setDirection(e.target.value)}><option value="all">All changes</option><option value="up">Higher expression</option><option value="down">Lower expression</option></select></div></>}
-      <div className="gene-chart" role="img" aria-label={`${result.mode === 'demo' ? 'Synthetic demo' : 'Predicted expression change'}: ${chart.map(r => `${r.gene} ${r.change.toFixed(2)}`).join(', ')}`}>
-        {chart.map(row => <div className="chart-row" key={row.gene}><span className="chart-gene">{row.gene}</span><div className="bar-track"><span className={`gene-bar ${row.change >= 0 ? 'up' : 'down'}`} style={{ width: `${Math.abs(row.change) / extent * 45}%`, left: row.change >= 0 ? '50%' : `${50 - Math.abs(row.change) / extent * 45}%` }}/><span className="zero-line"/></div></div>)}
-        {!chart.length && <p className="empty">No genes match this filter. Try another symbol or direction.</p>}
-        <div className="chart-axis"><span/ ><div><span>−{extent.toFixed(1)}</span><span>0</span><span>+{extent.toFixed(1)}</span></div></div>
+import { resultJSON } from '../lib/results';
+import { runName, type Run } from '../lib/session';
+import { metricRows, metrics, type Direction, type Metric } from '../lib/visual';
+import { GeneDetail, GeneTable, PAGE_SIZE, Profile } from './Profile';
+import { ComparisonView } from './ComparisonView';
+import { WorkflowOverview } from './WorkflowOverview';
+
+type Props = { active: Run; runs: Run[]; workflow: boolean; offline: boolean; onCapture: (gene: string) => void };
+const views = ['Response', 'All genes', 'Compare'] as const;
+
+export function Results({ active, workflow, offline, runs, onCapture }: Props) {
+  const { result, source } = active;
+  const [view, setView] = useState<typeof views[number]>('Response');
+  const [metric, setMetric] = useState<Metric>('change');
+  const [search, setSearch] = useState('');
+  const [direction, setDirection] = useState<Direction>('all');
+  const [gene, setGene] = useState('');
+  const [page, setPage] = useState(0);
+  const [openedComparison, setOpenedComparison] = useState(false);
+  const rows = useMemo(() => metricRows(result.rows, metric, search, direction), [result, metric, search, direction]);
+  const selected = rows.find(row => row.gene === gene) ?? rows[page * PAGE_SIZE] ?? rows[0];
+  const demo = result.mode === 'demo';
+  const file = `cellarium-${result.mode}-${result.kind}-${active.id}`;
+  const name = runName(result);
+  const outliers = useMemo(() => result.rows.filter(row => row.expression < 0 || row.expression > 100).length, [result]);
+
+  function resetPage() { setGene(''); setPage(0); }
+
+  return <section className="ws-results" aria-labelledby="results-heading">
+    <header className="ws-result-title">
+      <div>
+        <p>{source === 'import' ? 'Imported ' : ''}{demo ? 'Synthetic example' : `${result.dataset === 'tahoe' ? 'Tahoe' : 'K562'} prediction`}</p>
+        <h2 id="results-heading" title={name}>{name}</h2>
       </div>
-      <p className="axis-title">{result.mode === 'demo' ? result.units : 'Predicted − control · normalized log1p expression'}</p>
-      <div className="legend"><span><i className="up"/> Higher expression</span><span><i className="down"/> Lower expression</span></div>
-      <div className="table-scroll"><table><thead><tr><th>Gene</th><th>Expression change</th><th>{result.mode === 'demo' ? 'Illustrative value' : 'Residual rank'}</th></tr></thead><tbody>{visible.slice(0, result.mode === 'demo' ? 3 : 12).map(row => <tr key={row.gene}><th scope="row">{row.gene}</th><td><span className={`direction ${row.change >= 0 ? 'up' : 'down'}`}>{row.change >= 0 ? '+' : ''}{row.change.toFixed(3)}</span></td><td>{result.mode === 'demo' ? 'Synthetic' : row.residual_rank ? `${row.residual_direction} #${row.residual_rank}` : 'Mean baseline'}</td></tr>)}</tbody></table></div>
-      <p className="result-notice">{result.notice}</p>
-      {result.mode === 'model' && <details><summary>Inspect provenance & raw output</summary><p>{result.provenance}</p><p>Residual ranks are relative to the mean shift. The chart shows total change from control.</p><pre className="raw-output">{result.raw}</pre><button onClick={() => download('cellarium-experiment.json', JSON.stringify(result, null, 2), 'application/json')}><Download size={16}/> Export full experiment</button></details>}
+      <div className="ws-exports">
+        <button onClick={() => download(file + '.csv', csvFor(result))}>
+          <Download size={15} aria-hidden="true"/>Export CSV
+        </button>
+        <button onClick={() => download(file + '.json', resultJSON(result), 'application/json')}>Export JSON</button>
+      </div>
+    </header>
+    <div id="ws-workflow" hidden={!workflow}>{workflow && <WorkflowOverview result={result}/>}</div>
+    {result.truncated && <p className="ws-error" role="status">Partial output. The token limit cut this prediction short. Comparisons require a complete run.</p>}
+    {outliers > 0 && <p className="ws-error" role="status">
+      {outliers.toLocaleString('en-US')} predicted {outliers === 1 ? 'value falls' : 'values fall'} outside the input range of 0–100. Values are shown unchanged.
+    </p>}
+    <div className="ws-views" role="group" aria-label="Result view">
+      {views.map(label => <button key={label} aria-pressed={view === label} onClick={() => {
+        setView(label);
+        if (label === 'Compare') setOpenedComparison(true);
+        if (label === 'Response' && !rows.slice(0, 10).some(row => row.gene === gene)) resetPage();
+        else if (label === 'All genes') setPage(Math.max(0, Math.floor(rows.findIndex(row => row.gene === gene) / PAGE_SIZE)));
+      }}>{label}</button>)}
+      <span>{demo ? 'Arbitrary units' : 'Normalized log1p units'}</span>
     </div>
-    <div className="result-footer"><span><Laptop size={17}/> Your inputs stay on your machine</span><span>Research use only</span></div>
+
+    {openedComparison && <div hidden={view !== 'Compare'}>
+      <ComparisonView key={active.id} active={active} runs={runs}/>
+    </div>}
+    {view !== 'Compare' && <div className="ws-response">
+      <div className="ws-filters">
+        <div className="ws-selector" role="group" aria-label="Expression measure">
+          {(Object.keys(metrics) as Metric[]).map(key => <button key={key} aria-pressed={key === metric}
+            onClick={() => { setMetric(key); setDirection('all'); resetPage(); }}>{metrics[key].label}</button>)}
+        </div>
+        <label className="ws-search"><Search size={14} aria-hidden="true"/>
+          <input type="search" aria-label="Filter genes" value={search} onChange={event => {
+            setSearch(event.target.value); resetPage();
+          }} placeholder="Find gene" autoComplete="off"/>
+        </label>
+        {metric !== 'baseline' && <select aria-label="Filter by expression change" value={direction}
+          onChange={event => { setDirection(event.target.value as Direction); resetPage(); }}>
+          <option value="all">All signs</option>
+          <option value="higher">Positive</option>
+          <option value="lower">Negative</option>
+          <option value="zero">Zero</option>
+        </select>}
+      </div>
+      {selected ? <>
+        {view === 'Response'
+          ? <Profile rows={rows} metric={metric} selected={selected.gene} pick={setGene}/>
+          : <GeneTable rows={rows} metric={metric} selected={selected.gene} pick={setGene}
+            page={page} onPage={next => { setPage(next); setGene(''); }}/>}
+        <GeneDetail row={selected} onCapture={() => onCapture(selected.gene)}/>
+      </> : <div className="ws-empty">
+        <p>No genes match these filters.</p>
+        <button onClick={() => { setSearch(''); setDirection('all'); resetPage(); }}>Reset filters</button>
+      </div>}
+    </div>}
+    <details className="ws-provenance">
+      <summary>Provenance and export details</summary>
+      <p>{result.provenance}</p>
+      <p>{result.notice}</p>
+      {source === 'import' && <p>Source metadata came from the imported file. Its origin is unverified.</p>}
+      <dl>
+        <dt>Result</dt><dd>{result.rows.length.toLocaleString('en-US')} genes, version {result.schema_version}, {result.truncated ? 'partial' : 'complete'}</dd>
+        <dt>Control</dt><dd><code>{result.control_fingerprint}</code></dd>
+        <dt>Treatment</dt><dd>{result.perturbation}</dd>
+        {!demo && <>
+          <dt>Model</dt><dd>{result.model_repo}</dd>
+          <dt>Revision</dt><dd>{result.model_revision || 'Unspecified'}</dd>
+          <dt>Generation</dt><dd>{result.tokens ?? '—'} of {result.max_tokens ?? '—'} tokens, seed {result.seed ?? '—'}, temperature {result.temperature ?? '—'}</dd>
+          <dt>Duration</dt><dd>{result.seconds == null ? 'Unspecified' : `${result.seconds} s`}</dd>
+        </>}
+      </dl>
+      {!demo && <details><summary>Raw output</summary><pre>{result.raw}</pre></details>}
+      <p>CSV includes every gene, even with filters applied. JSON includes the treatment, expression values and raw output. Review it before sharing.</p>
+      <p>Attach the JSON export to a project in <a href={offline ? '#study' : '/study/'}>Study</a>.</p>
+    </details>
   </section>;
 }

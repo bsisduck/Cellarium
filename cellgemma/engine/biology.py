@@ -27,13 +27,17 @@ DRUG_EXAMPLE = (
 def validate_expression(genes, values):
     if not 10 <= len(genes) <= 30000 or len(genes) != len(values):
         raise ValueError("Provide 10–30,000 genes with one expression value per gene.")
-    genes = [str(g).strip().upper() for g in genes]
+    # Unicode uppercasing can turn a different character into a valid
+    # identifier. Match the ASCII-only CSV readers before case folding.
+    if any(not isinstance(g, str) or not g.strip().isascii() for g in genes):
+        raise ValueError("Gene symbols must use ASCII letters, numbers and supported punctuation.")
+    genes = [g.strip().upper() for g in genes]
     if len(set(genes)) != len(genes) or any(not re.fullmatch(r"[A-Z0-9][A-Z0-9_.-]{0,39}", g) for g in genes):
         raise ValueError("Gene symbols must be unique uppercase HGNC-style symbols.")
-    values = np.asarray(values, dtype=np.float32)
+    values = np.asarray(values, dtype=np.float64)
     if values.ndim != 1 or not np.isfinite(values).all() or (values < 0).any() or (values > 100).any():
         raise ValueError("Expression must be finite, non-negative, normalized log1p values (0–100), not raw counts.")
-    return genes, values
+    return genes, values.astype(np.float32)
 
 
 def mean_baseline(genes, control, means):
@@ -50,11 +54,16 @@ def top_genes(values, genes, k=1000):
     return [genes[i] for i in np.argsort(values)[::-1] if values[i] > 0][:k]
 
 
-def build_prompt(perturbation, genes, control, baseline):
+def validate_perturbation(perturbation):
     if not perturbation.strip() or len(perturbation) > 4000:
         raise ValueError("Describe the perturbation in 1–4,000 characters.")
     if any(s in perturbation for s in ("<|", "<bos>", "<turn|>", "Source:", "Target:", "Mean Global prediction:")):
         raise ValueError("Perturbation cannot contain model control tokens or prompt section labels.")
+    return perturbation.strip()
+
+
+def build_prompt(perturbation, genes, control, baseline):
+    perturbation = validate_perturbation(perturbation)
     prompt = (f"{PREAMBLE}\n\n{perturbation.strip()}\n\n"
               f"Source: {' '.join(top_genes(control, genes))}\n\n"
               f"Mean Global prediction: {' '.join(top_genes(baseline, genes))}\nTarget: ")
@@ -88,6 +97,8 @@ def reconstruct(text, genes, control, baseline, decoder):
     residual = np.zeros_like(baseline)
     if indices:
         deltas = np.asarray(decoder(features, controls)).reshape(-1)
+        if len(deltas) != len(indices) or not np.isfinite(deltas).all():
+            raise ValueError("The decoder must return one finite residual per ranked token.")
         for idx, delta in zip(indices, deltas):
             residual[idx] = delta
     predicted = baseline + residual

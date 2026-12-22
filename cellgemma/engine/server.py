@@ -6,17 +6,22 @@ import secrets
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .biology import validate_expression, validate_perturbation
 from .runtime import Runtime
 
 
 class Prediction(BaseModel):
-    dataset: Literal["tahoe", "k562"] = "tahoe"
+    """Use one unambiguous contract for both the browser and the Mac pipe."""
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False, hide_input_in_errors=True)
+    kind: Literal["drug", "knockdown"]
+    dataset: Literal["tahoe", "k562"]
     cell_index: int = Field(default=0, ge=0, le=99)
     perturbation: str = Field(default="", max_length=4000)
-    knockdown_gene: str | None = Field(default=None, pattern=r"^[A-Za-z0-9.-]{1,30}$")
+    knockdown_gene: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9.-]{0,29}$")
     genes: list[str] | None = Field(default=None, min_length=10, max_length=30000)
     expression: list[float] | None = Field(default=None, min_length=10, max_length=30000)
     max_tokens: int = Field(default=512, ge=32, le=8192)
@@ -27,15 +32,29 @@ class Prediction(BaseModel):
     def check_inputs(self):
         if (self.genes is None) != (self.expression is None):
             raise ValueError("genes and expression must be supplied together")
-        if self.knockdown_gene and self.dataset != "k562":
-            raise ValueError("Use the K562 decoder for the knockdown example")
-        if not self.perturbation.strip() and not self.knockdown_gene:
-            raise ValueError("A perturbation description is required")
+        if self.kind == "drug":
+            if self.dataset != "tahoe" or self.knockdown_gene is not None:
+                raise ValueError("Drug experiments require Tahoe and no knockdown gene.")
+            self.perturbation = validate_perturbation(self.perturbation)
+        else:
+            if self.dataset != "k562" or self.perturbation.strip() or not self.knockdown_gene:
+                raise ValueError("Knockdown experiments require K562, one gene and no drug text.")
+            self.knockdown_gene = self.knockdown_gene.upper()
+            self.perturbation = ""
+        if self.genes is not None:
+            self.genes, _ = validate_expression(self.genes, self.expression)
         return self
 
 
 def create_app(runtime, token, origins):
     app = FastAPI(title="Cellarium local engine", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        # FastAPI's default response can include the entire input (and non-JSON NaN).
+        error = exc.errors()[0]
+        message = error["msg"] if error["type"] == "value_error" else "Check the experiment type, dataset and input fields."
+        return JSONResponse({"detail": message.removeprefix("Value error, ")}, status_code=422)
 
     @app.middleware("http")
     async def boundary(request: Request, call_next):
@@ -52,7 +71,7 @@ def create_app(runtime, token, origins):
                             "Access-Control-Allow-Private-Network": "true"})
         if request.method == "OPTIONS":
             return JSONResponse({}, headers=headers)
-        if request.url.path != "/health" and not hmac.compare_digest(request.headers.get("authorization", ""), f"Bearer {token}"):
+        if request.url.path != "/health" and not hmac.compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {token}".encode()):
             return JSONResponse({"detail": "Pair using the session key printed by your local engine."}, status_code=401, headers=headers)
         if request.method == "POST":
             size = 0
@@ -69,11 +88,17 @@ def create_app(runtime, token, origins):
 
     @app.get("/health")
     def health():
-        return {"service": "cellarium", "version": 1}
+        return {"service": "cellarium", "version": 2}
 
     @app.get("/state")
-    def state():
-        return runtime.state()
+    def state(received: str | None = None):
+        snapshot = runtime.state()
+        job = snapshot.get("job")
+        if received and job and job["id"] == received and job["status"] == "done":
+            # Polling clients acknowledge the result after validation. Keep the
+            # original available to a second client and across reconnects.
+            return {**snapshot, "job": {k: v for k, v in job.items() if k != "result"}}
+        return snapshot
 
     def start(action, payload=None):
         try:
