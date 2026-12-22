@@ -10,6 +10,8 @@ artifacts/
 *.log
 *.pem
 *.p12
+*.p8
+*.mobileprovision
 *.key
 *.safetensors
 *.csv
@@ -18,3 +20,15 @@ artifacts/
 *.zip
 *.app/
 .wrangler/
+
+# Local research exports, project notes and private evaluation files
+cellarium-*.json
+*.cellarium.json
+.cellarium-*.tmp
+/private-data/
+/private-study/
+*.h5
+*.loom
+
+# Reference material downloaded for design review
+/*.gif
