@@ -16,11 +16,22 @@ for dist in importlib.metadata.distributions():
     for file in dist.files or []:
         if any(part.lower().startswith(("license", "copying", "notice")) for part in file.parts):
             source = Path(dist.locate_file(file))
-            if source.is_file():
+            if source.is_file() and not file.is_absolute() and ".." not in file.parts:
                 target = output / "python" / name / str(file)
                 target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(source, target)
-meta = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--offline",
+                shutil.copyfile(source, target)
+for name in ("react", "react-dom", "scheduler", "lucide-react"):
+    directory = root / "cellgemma/web/node_modules" / name
+    metadata = json.loads((directory / "package.json").read_text())
+    inventory.append({"ecosystem": "JavaScript", "name": name, "version": metadata["version"],
+                      "license": metadata.get("license", "See upstream")})
+    target = output / "web" / name
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(directory / "LICENSE", target / "LICENSE")
+rustup = shutil.which("rustup")
+proxy = Path(rustup).with_name("cargo") if rustup else None
+cargo = proxy if proxy and proxy.is_file() else "cargo"
+meta = json.loads(subprocess.check_output([cargo, "metadata", "--locked", "--offline",
     "--filter-platform", "aarch64-apple-darwin", "--format-version", "1", "--manifest-path", str(root / "cellgemma/macos/Cargo.toml")]))
 for package in meta["packages"]:
     name = f'{package["name"]}-{package["version"]}'

@@ -1,0 +1,21 @@
+Cellarium for Mac
+Apple silicon and macOS 27 or later
+
+1. Drag Cellarium onto Applications. Eject this disk image.
+2. Open Cellarium from Applications. If macOS blocks an unverified build,
+   keep system protections enabled and use a trusted installation instead.
+3. Choose Explore sample results to see a fictional experiment offline.
+4. Choose Projects to save notes and results in a private local file.
+   Study opens the included notebook in your browser.
+
+Model setup is optional
+Open Models and check the available disk space. Choose 4-bit (4.49 GB)
+or BF16 (15.60 GB). Allow extra space for temporary files. Downloading
+contacts Hugging Face. Pause keeps completed files for later. On later
+launches select Load model to use an existing download.
+Study models require a separately configured local service and access
+to the relevant weights. No model weights ship with this app.
+
+Use synthetic or permitted de-identified material only. Project files
+are unencrypted. Keep identifiable records out of this preview.
+Independent scientific validation is pending. No clinical use.
